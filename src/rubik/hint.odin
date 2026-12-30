@@ -165,7 +165,7 @@ phase_of :: proc(c: ^Cube) -> Phase {
 	case c.n == 3: return phase_3x3(c)
 	case c.n < 3: return is_solved(c) ? .Solved : .First_Layer
 	}
-	if !centers_solved(c) {return .Centers}
+	if !centers_done(c) {return .Centers}
 	if !edges_paired(c) {return .Edges}
 	v := virtual_cube(c)
 	if !center_scheme_ok(&v) {return .Centers}
@@ -203,25 +203,8 @@ hint :: proc(c: ^Cube) -> (h: Hint) {
 		h.step.phase = is_solved(c) ? .Solved : .First_Layer
 		return
 	}
-	if !centers_solved(c) {
-		h.step.phase = .Centers
-		h.step.kind = .Centers_Guide
-		mark_centers(c, &h.focus)
-		return
-	}
-	if !edges_paired(c) {
-		h.step.phase = .Edges
-		h.step.kind = .Edges_Guide
-		t := pieces(n)
-		for g in 0 ..< 12 {
-			grp := &t.edge_groups[g]
-			if edge_group_paired(c, grp) {continue}
-			for w in 0 ..< grp.wing_count {
-				for k in 0 ..< 2 {h.focus[grp.wings[w].stickers[k]] = true}
-			}
-		}
-		return
-	}
+	if center_hint(c, &h) {return}
+	if edge_hint(c, &h) {return}
 	v := virtual_cube(c)
 	if !center_scheme_ok(&v) {
 		h.step.phase = .Centers
@@ -284,38 +267,17 @@ parity_step :: proc(c: ^Cube, st: ^Step) {
 	}
 }
 
-@(private)
-mark_centers :: proc(c: ^Cube, focus: ^[MAX_STICKERS]bool) {
-	n := c.n
-	for f in Face {
-		target := c.stickers[center_sticker(n, f)]
-		if n % 2 == 0 {
-			// even cubes: aim for the majority color of the face
-			counts: [Color]int
-			for r in 1 ..< n - 1 {
-				for col in 1 ..< n - 1 {counts[c.stickers[sticker_index(n, f, r, col)]] += 1}
-			}
-			best := 0
-			for col in Color {if counts[col] > best {best = counts[col]; target = col}}
-		}
-		for r in 1 ..< n - 1 {
-			for col in 1 ..< n - 1 {
-				i := sticker_index(n, f, r, col)
-				if c.stickers[i] != target {focus[i] = true}
-			}
-		}
-	}
-}
-
 // Steps from the current state until the phase changes (the "phase guide").
+// Big-cube reduction phases are long, so only the next few steps are listed.
 phase_plan :: proc(c: ^Cube, out: []Step) -> int {
 	t := c^
 	phase := phase_of(&t)
+	limit := len(out)
+	if phase == .Centers || phase == .Edges {limit = min(limit, 6)}
 	count := 0
-	for count < len(out) {
+	for count < limit {
 		h := hint(&t)
-		if h.step.phase != phase || h.step.kind == .Stuck || h.step.kind == .Unsupported {break}
-		if h.step.kind == .Centers_Guide || h.step.kind == .Edges_Guide {break}
+		if h.step.phase != phase || !actionable(h.step.kind) {break}
 		out[count] = h.step
 		count += 1
 		apply_step(&t, &out[count - 1])
@@ -324,25 +286,18 @@ phase_plan :: proc(c: ^Cube, out: []Step) -> int {
 	return count
 }
 
+// Does the step come with moves to play?
+actionable :: proc(kind: Step_Kind) -> bool {
+	#partial switch kind {
+	case .Stuck, .Unsupported, .Centers_Guide, .Edges_Guide, .None: return false
+	}
+	return true
+}
+
 apply_step :: proc(c: ^Cube, st: ^Step) {
 	apply_seq(c, &st.setup)
 	apply_seq(c, &st.alg, max(st.repeat, 1))
-}
-
-// Full solution from a reduced state (or any 3x3), for the "auto solve" demo.
-solve_all :: proc(c: ^Cube, out: ^Move_List) -> bool {
-	t := c^
-	for _ in 0 ..< 200 {
-		if is_solved(&t) {return true}
-		h := hint(&t)
-		#partial switch h.step.kind {
-		case .Stuck, .Unsupported, .Centers_Guide, .Edges_Guide, .None: return false
-		}
-		before := out.count
-		step_moves(&h.step, out)
-		apply_moves(&t, out.moves[before:out.count])
-	}
-	return is_solved(&t)
+	apply_seq(c, &st.post)
 }
 
 // --- scrambles --------------------------------------------------------------

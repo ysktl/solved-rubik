@@ -6,10 +6,11 @@ import { appMachine } from "./machine";
 function fakeEngine() {
   const calls: string[] = [];
   let status: Status = {
-    n: 3, busy: false, solved: false, scrambled: true, moves: 0, canUndo: false, hintActive: false, phase: "cross",
+    n: 3, busy: false, solved: false, scrambled: true, moves: 0, canUndo: false, auto: false, hintActive: false,
+    phase: "cross",
   };
   const hint: HintResult = {
-    step: { phase: "cross", kind: "cross_edge", setup: "", alg: "F R'", repeat: 1, piece: ["white", "red"] },
+    step: { phase: "cross", kind: "cross_edge", setup: "", alg: "F R'", post: "", repeat: 1, piece: ["white", "red"] },
     plan: [],
   };
   const engine: Engine = {
@@ -22,8 +23,10 @@ function fakeEngine() {
     clearHint: () => void calls.push("clearHint"),
     playHint: () => (calls.push("playHint"), true),
     solveAll: () => (calls.push("solveAll"), status.n === 3),
+    stopSolve: () => void calls.push("stopSolve"),
     setSpeed: () => {},
     resetView: () => {},
+    orbit: () => {},
     setInputEnabled: (e) => void calls.push(`input:${e}`),
     resize: () => {},
     onChange: () => {},
@@ -90,5 +93,18 @@ describe("app machine", () => {
     actor.send({ type: "SOLVE" });
     expect(actor.getSnapshot().matches({ playing: "free" })).toBe(true);
     expect(actor.getSnapshot().context.error).not.toBeNull();
+  });
+
+  test("auto solve keeps going between steps and SOLVE stops it", () => {
+    const { actor, calls } = start(3);
+    actor.send({ type: "SOLVE" });
+    expect(actor.getSnapshot().matches({ playing: "autoSolve" })).toBe(true);
+    const base = actor.getSnapshot().context.status!;
+    // the queue drained but the engine is still solving
+    actor.send({ type: "STATUS", status: { ...base, busy: false, auto: true } });
+    expect(actor.getSnapshot().matches({ playing: "autoSolve" })).toBe(true);
+    actor.send({ type: "SOLVE" });
+    expect(actor.getSnapshot().matches({ playing: "free" })).toBe(true);
+    expect(calls).toContain("stopSolve");
   });
 });

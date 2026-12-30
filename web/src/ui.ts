@@ -28,6 +28,7 @@ function movesHtml(step: Step): string {
     const rep = step.repeat > 1 ? `<span class="repeat">× ${step.repeat}</span>` : "";
     parts.push(`<span class="seq alg">${chips(step.alg, "alg")}${rep}</span>`);
   }
+  if (step.post) parts.push(`<span class="seq post">${chips(step.post, "post")}</span>`);
   return parts.join('<span class="then">→</span>') || '<span class="muted">手順なし（観察して進めましょう）</span>';
 }
 
@@ -53,8 +54,9 @@ export function mountUi(actor: AppActor): void {
             </button>`,
           ).join("")}
         </div>
-        <p class="hint-keys">操作: ステッカーをドラッグで層を回転 / 背景ドラッグ・右ドラッグで視点 / ホイールでズーム<br>
-        キー: U R F D L B M E S x y z（Shift で逆回転、Alt でワイド） / H ヒント / Space 実行 / Ctrl+Z 戻す</p>
+        <p class="hint-keys">操作: ステッカーをドラッグすると層が指についてきます（離すと90°単位にスナップ、短くはじいてもOK）<br>
+        背景ドラッグ・右ドラッグで視点 / ホイール・2本指ピンチでズーム / 背景をダブルクリック・ダブルタップで視点リセット<br>
+        キー: U R F D L B M E S x y z（Shift で逆回転、Alt でワイド） / 矢印キーで視点 / H ヒント / Space 実行 / Ctrl+Z 戻す</p>
       </div>
     </section>
 
@@ -81,7 +83,7 @@ export function mountUi(actor: AppActor): void {
     <footer class="bottombar">
       <button class="primary" data-ev="HINT" id="btn-hint">${icon("lightBulb")}<span>ヒント</span></button>
       <button data-ev="GUIDE" id="btn-guide">${icon("listBullet")}<span>フェーズの手順</span></button>
-      <button data-ev="SOLVE" id="btn-solve">${icon("sparkles")}<span>自動で解く</span></button>
+      <button data-ev="SOLVE" id="btn-solve"></button>
       <form id="notation" class="notation" autocomplete="off">
         <input id="notation-input" placeholder="記法で回す: R U R' U'" spellcheck="false">
       </form>
@@ -136,6 +138,15 @@ function bindKeys(actor: AppActor): void {
       if (k === " ") { actor.send({ type: "PLAY_HINT" }); e.preventDefault(); return; }
       if (k === "Escape") { actor.send({ type: "CLOSE" }); return; }
       if (k === "Backspace") { actor.send({ type: "UNDO" }); e.preventDefault(); return; }
+      const step = Math.PI / 12;
+      const arrows: Record<string, [number, number]> = {
+        ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+      };
+      if (arrows[k]) {
+        snap.context.engine.orbit(...arrows[k]);
+        e.preventDefault();
+        return;
+      }
       const code = e.code; // layout independent: KeyR, KeyU ...
       if (!code.startsWith("Key")) return;
       const letter = code.slice(3);
@@ -172,7 +183,16 @@ function render(snap: Snapshot): void {
   const inGuide = snap.matches({ playing: { hint: "guide" } });
   $("#btn-hint").classList.toggle("active", inHint);
   $("#btn-guide").classList.toggle("active", inGuide);
-  $<HTMLButtonElement>("#btn-solve").disabled = snap.matches({ playing: "autoSolve" });
+  const solving = snap.matches({ playing: "autoSolve" });
+  const solveBtn = $<HTMLButtonElement>("#btn-solve");
+  if (solveBtn.dataset.solving !== String(solving)) {
+    solveBtn.dataset.solving = String(solving);
+    solveBtn.innerHTML = solving
+      ? `${icon("stop")}<span>止める</span>`
+      : `${icon("sparkles")}<span>自動で解く</span>`;
+    solveBtn.title = solving ? "自動解法を止める" : "ヒントの手順を最後まで自動で再生";
+    solveBtn.classList.toggle("active", solving);
+  }
 
   renderPhases(ctx.n, status?.phase ?? "solved");
   renderHint(snap, inHint, inGuide);

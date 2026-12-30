@@ -13,10 +13,11 @@ import home from "heroicons/24/outline/home.svg" with { type: "text" };
 import check from "heroicons/24/outline/check-circle.svg" with { type: "text" };
 import academicCap from "heroicons/24/outline/academic-cap.svg" with { type: "text" };
 import trash from "heroicons/24/outline/trash.svg" with { type: "text" };
+import stop from "heroicons/24/outline/stop.svg" with { type: "text" };
 
 export const icons = {
   arrowPath, arrowUturnLeft, lightBulb, play, xMark, listBullet, cube, cubeTransparent,
-  sparkles, viewfinder, home, check, academicCap, trash,
+  sparkles, viewfinder, home, check, academicCap, trash, stop,
 } as const;
 
 export type IconName = keyof typeof icons;

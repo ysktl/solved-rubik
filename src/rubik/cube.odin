@@ -151,6 +151,9 @@ init_tables :: proc "contextless" () {
 		build_pieces(n)
 	}
 	build_dist()
+	build_rotations()
+	for n in MIN_N ..= MAX_N {build_sym(n)}
+	build_reduction()
 }
 
 @(private)

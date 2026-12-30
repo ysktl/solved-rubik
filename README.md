@@ -1,0 +1,42 @@
+# solved-rubik
+
+A 3D game for solving a Rubik's cube by turning it, with navigation that guides you by hints and by phase.
+It supports 3x3x3 plus 4x4x4, 5x5x5 and larger (up to 7x7x7).
+
+## Stack
+
+| Layer | Technology | Role |
+|---|---|---|
+| Cube logic / solver | Odin (`src/rubik`) | NxN facelet model, notation, beginner-method hints, reduction method + parity |
+| 3D rendering / input | Odin + raylib 6.2 (`src/game`) | Layer-turn animation, sticker drag, camera, hint highlighting |
+| WASM | Emscripten | Link the Odin wasm object with `libraylib.web.a` |
+| UI | TypeScript + XState + Heroicons (`web/`) | App state machine, hint panel, phase guide |
+| Desktop (planned) | Electrobun | Reuse the `dist/` web build in a webview |
+| Guide character (planned) | Recast Navigation | Reserved for a guide character that walks the cube surface |
+
+## Setup
+
+```sh
+nix develop            # odin, emscripten, bun
+bun install
+bun run engine         # raylib (web) build -> Odin -> wasm (web/public/engine)
+bun run dev            # http://localhost:5173
+```
+
+- `bun run test` — Odin solver tests (300 random 3x3 scrambles, reduced 4–6 cubes with parity) plus XState machine tests
+- `bun run build` — static production build in `dist/`
+
+## Controls
+
+- Drag a sticker to turn that layer; drag the background or right-drag to orbit the view; mouse wheel to zoom
+- Keys: `U R F D L B` / `M E S` (3x3) / `x y z`; Shift turns counter-clockwise, Alt turns wide (Rw)
+- `H` hint, `G` phase steps, `Space` play the hinted step, `Ctrl+Z` / `Backspace` undo
+- Notation input: `R U R' U'`, `Rw`, `3Rw`, `2R`, `2-3R`, `x2`, and so on
+
+## How hints work
+
+Every hint is computed from the current state alone, so it stays correct even if the player turns the cube freely in between.
+
+- **3x3 (beginner layer-by-layer)**: orient → white cross (piece-by-piece IDA*) → first-layer corners → second-layer edges → yellow cross → yellow face (Sune) → last-layer corners (A-perm) → last-layer edges (U-perm)
+- **NxN (reduction)**: centers → edge pairing → the beginner method above on the virtual 3x3, which is outer layers only. On even cubes, OLL and PLL parity are detected and fixed automatically.
+  - For the centers and edge-pairing phases, the MVP only highlights unfinished pieces and explains the goal. Automatic step-by-step hints are a next step.

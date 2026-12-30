@@ -1,0 +1,21 @@
+{
+  "name": "solved-rubik",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "engine": "./scripts/build-wasm.sh",
+    "engine:debug": "./scripts/build-wasm.sh debug",
+    "dev": "bun run scripts/dev.ts",
+    "build": "bun run scripts/build-web.ts",
+    "test": "odin test src/tests -o:speed && bun test web",
+    "typecheck": "tsc --noEmit -p web"
+  },
+  "dependencies": {
+    "heroicons": "^2.2.0",
+    "xstate": "^5.33.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

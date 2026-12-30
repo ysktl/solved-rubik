@@ -36,6 +36,10 @@ Step_Kind :: enum u8 {
 	Final_Turn,
 	OLL_Parity,
 	PLL_Parity,
+	Center_Move,
+	Center_Comm,
+	Edge_Pair,
+	Edge_Flip,
 	Centers_Guide,
 	Edges_Guide,
 	Unsupported,
@@ -65,18 +69,21 @@ Step :: struct {
 	setup:       Seq, // preparatory turns (usually U adjustments)
 	alg:         Seq, // the algorithm / main turns
 	repeat:      int, // how many times `alg` is applied
+	post:        Seq, // turns that undo the setup (big-cube commutators)
+	face:        Face, // face being built (centers phase)
 	piece:       [3]Color,
 	piece_count: int,
 	focus:       [3]u16, // stickers of the piece the step is about (cube coords)
 	focus_count: int,
 }
 
-// All moves of a step in order: setup, then alg x repeat.
+// All moves of a step in order: setup, alg x repeat, then post.
 step_moves :: proc(s: ^Step, out: ^Move_List) {
 	for k in 0 ..< s.setup.count {move_list_push(out, s.setup.moves[k])}
 	for _ in 0 ..< max(s.repeat, 1) {
 		for k in 0 ..< s.alg.count {move_list_push(out, s.alg.moves[k])}
 	}
+	for k in 0 ..< s.post.count {move_list_push(out, s.post.moves[k])}
 }
 
 FIRST_COLOR :: Color.White

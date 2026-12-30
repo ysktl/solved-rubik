@@ -51,6 +51,10 @@ KIND_IDS := [rk.Step_Kind]string {
 	.Final_Turn        = "final_turn",
 	.OLL_Parity        = "oll_parity",
 	.PLL_Parity        = "pll_parity",
+	.Center_Move       = "center_move",
+	.Center_Comm       = "center_comm",
+	.Edge_Pair         = "edge_pair",
+	.Edge_Flip         = "edge_flip",
 	.Centers_Guide     = "centers_guide",
 	.Edges_Guide       = "edges_guide",
 	.Unsupported       = "unsupported",
@@ -83,6 +87,8 @@ write_step :: proc(sb: ^strings.Builder, n: int, st: ^rk.Step) {
 	write_seq(sb, n, &st.setup)
 	strings.write_string(sb, `,"alg":`)
 	write_seq(sb, n, &st.alg)
+	strings.write_string(sb, `,"post":`)
+	write_seq(sb, n, &st.post)
 	strings.write_string(sb, `,"repeat":`)
 	strings.write_int(sb, max(st.repeat, 1))
 	strings.write_string(sb, `,"piece":[`)
@@ -110,7 +116,9 @@ status_json :: proc() -> int {
 	strings.write_string(&sb, `,"moves":`)
 	strings.write_int(&sb, s.move_count)
 	strings.write_string(&sb, `,"canUndo":`)
-	strings.write_string(&sb, s.history.count > 0 ? "true" : "false")
+	strings.write_string(&sb, s.history_len > 0 ? "true" : "false")
+	strings.write_string(&sb, `,"auto":`)
+	strings.write_string(&sb, s.auto_solve ? "true" : "false")
 	strings.write_string(&sb, `,"hintActive":`)
 	strings.write_string(&sb, s.hint_active ? "true" : "false")
 	strings.write_string(&sb, `,"phase":"`)
@@ -145,6 +153,7 @@ play_hint :: proc() -> bool {
 	list: rk.Move_List
 	rk.step_moves(&s.hint.step, &list)
 	if list.count == 0 {return false}
+	stop_auto()
 	enqueue_list(rk.move_list_slice(&list))
 	return true
 }
@@ -153,17 +162,19 @@ play_hint :: proc() -> bool {
 apply_text :: proc(text: string) -> bool {
 	list: rk.Move_List
 	if !rk.parse_moves(s.cube.n, text, &list) {return false}
-	enqueue_list(rk.move_list_slice(&list))
+	player_moves(rk.move_list_slice(&list))
 	return true
 }
 
-// Queue the whole remaining solution (reduced cubes and 3x3 only).
+// Play hint steps one after another until the cube is solved. Every size and
+// every state works: the next step is computed when the previous one ends.
 solve_all :: proc() -> bool {
-	if busy() {return false}
-	list: rk.Move_List
-	if !rk.solve_all(&s.cube, &list) {return false}
-	rk.simplify_moves(&list)
-	enqueue_list(rk.move_list_slice(&list), pace = 0.5)
+	if busy() || rk.is_solved(&s.cube) {return false}
 	clear_hint()
+	if !queue_auto_step() {return false}
+	s.auto_solve = true
+	bump()
 	return true
 }
+
+stop_solve :: proc() {stop_auto()}

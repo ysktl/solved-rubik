@@ -15,7 +15,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
-canvas#canvas { position: fixed; inset: 0; display: block; outline: none; touch-action: none; }
+canvas#canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#ui { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+#ui button, #ui input { touch-action: manipulation; }
 [hidden] { display: none !important; }
 
 .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 15px; }
@@ -99,7 +101,8 @@ body[data-mode="menu"] .topbar, body[data-mode="menu"] .phases, body[data-mode="
 .seq.alg { background: rgba(255,196,0,.08); }
 .move { font: 700 13px "JetBrains Mono", monospace; background: var(--chip); border-radius: 6px; padding: 3px 7px; }
 .moves.big .move { font-size: 16px; padding: 5px 9px; }
-.move.setup { color: var(--muted); }
+.move.setup, .move.post { color: var(--muted); }
+.seq.post { background: rgba(255,255,255,.04); }
 .move.alg { color: #ffe27a; }
 .repeat { font: 700 14px "JetBrains Mono", monospace; color: var(--accent); margin-left: 4px; }
 .then { color: var(--muted); }
@@ -118,6 +121,14 @@ body[data-mode="menu"] .topbar, body[data-mode="menu"] .phases, body[data-mode="
 .solved { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) scale(.95); display: flex; flex-direction: column; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 22px 30px; font-size: 22px; font-weight: 700; opacity: 0; transition: opacity .25s, transform .25s; }
 .solved.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .solved-icon { width: 44px; height: 44px; color: var(--good); }
+
+/* touch screens: larger targets */
+@media (pointer: coarse) {
+  button { min-height: 40px; padding: 9px 13px; }
+  .bottombar button { min-height: 46px; }
+  .hint-actions button { min-height: 46px; }
+  .speed input { width: 120px; height: 28px; }
+}
 
 @media (max-width: 860px) {
   .phases { top: auto; bottom: 70px; right: 12px; left: auto; width: 220px; max-height: 40%; }

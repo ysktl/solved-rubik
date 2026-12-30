@@ -6,7 +6,8 @@
 //                       ├─ hint        navigation: next step highlighted,
 //                       │   ├─ brief     follows the player step by step
 //                       │   └─ guide     + every step of the current phase
-//                       ├─ autoSolve   engine plays the whole solution
+//                       ├─ autoSolve   engine plays hint steps until solved
+//                       │              (SOLVE again stops it)
 //                       └─ solved      celebration until the next turn
 import { assign, setup } from "xstate";
 import type { Engine, HintResult, Status } from "./engine";
@@ -37,7 +38,7 @@ export type AppEvent =
   | { type: "SOLVE" }
   | { type: "DISMISS_ERROR" };
 
-const isIdle = (s: Status | null) => !!s && !s.busy;
+const isIdle = (s: Status | null) => !!s && !s.busy && !s.auto;
 
 export const appMachine = setup({
   types: {
@@ -71,9 +72,9 @@ export const appMachine = setup({
     }),
     playHint: ({ context }) => void context.engine.playHint(),
     solveAll: assign({
-      error: ({ context }) =>
-        context.engine.solveAll() ? null : "この状態からは自動解法できません（センター/エッジを先にそろえてください）",
+      error: ({ context }) => (context.engine.solveAll() ? null : "回転が終わってから、もう一度お試しください"),
     }),
+    stopSolve: ({ context }) => context.engine.stopSolve(),
     enableInput: ({ context }) => context.engine.setInputEnabled(true),
     disableInput: ({ context }) => context.engine.setInputEnabled(false),
     dismissError: assign({ error: null }),
@@ -146,8 +147,10 @@ export const appMachine = setup({
         },
         autoSolve: {
           entry: "solveAll",
+          exit: "stopSolve",
           always: { guard: ({ context }) => context.error !== null, target: "free" },
           on: {
+            SOLVE: "free",
             STATUS: [
               { guard: "solvedNow", target: "solved", actions: "storeStatus" },
               { guard: "idle", target: "free", actions: "storeStatus" },

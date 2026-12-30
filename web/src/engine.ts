@@ -9,8 +9,8 @@ export type PhaseId =
 export type StepKind =
   | "none" | "rotate" | "cross_edge" | "corner_eject" | "corner_insert" | "edge_eject"
   | "edge_insert_right" | "edge_insert_left" | "yellow_cross_alg" | "sune" | "corner_cycle"
-  | "edge_cycle" | "final_turn" | "oll_parity" | "pll_parity" | "centers_guide" | "edges_guide"
-  | "unsupported" | "stuck";
+  | "edge_cycle" | "final_turn" | "oll_parity" | "pll_parity" | "center_move" | "center_comm"
+  | "edge_pair" | "edge_flip" | "centers_guide" | "edges_guide" | "unsupported" | "stuck";
 
 export interface Status {
   n: number;
@@ -19,6 +19,8 @@ export interface Status {
   scrambled: boolean;
   moves: number;
   canUndo: boolean;
+  /** the engine is playing hint steps until the cube is solved */
+  auto: boolean;
   hintActive: boolean;
   phase: PhaseId;
 }
@@ -29,6 +31,8 @@ export interface Step {
   setup: string;
   alg: string;
   repeat: number;
+  /** moves that undo `setup` after the algorithm (big-cube commutators) */
+  post: string;
   piece: CubeColor[];
 }
 
@@ -47,10 +51,14 @@ export interface Engine {
   clearHint(): void;
   playHint(): boolean;
   solveAll(): boolean;
+  stopSolve(): void;
   setSpeed(speed: number): void;
   resetView(): void;
+  /** turn the camera, in radians */
+  orbit(yaw: number, pitch: number): void;
   setInputEnabled(enabled: boolean): void;
-  resize(width: number, height: number): void;
+  /** canvas size in device pixels and device pixels per CSS pixel */
+  resize(width: number, height: number, pixelRatio: number): void;
   onChange(listener: () => void): void;
 }
 
@@ -59,7 +67,13 @@ interface Exports {
   _start(): void;
   rk_start(w: number, h: number): void;
   rk_frame(): void;
-  rk_resize(w: number, h: number): void;
+  rk_resize(w: number, h: number, pixelRatio: number): void;
+  rk_pointer_down(id: number, x: number, y: number, button: number): void;
+  rk_pointer_move(id: number, x: number, y: number): void;
+  rk_pointer_up(id: number, cancel: number): void;
+  rk_wheel(dy: number): void;
+  rk_orbit(yaw: number, pitch: number): void;
+  rk_stop_solve(): void;
   rk_version(): number;
   rk_input_ptr(): number;
   rk_input_cap(): number;
@@ -154,6 +168,7 @@ export async function loadEngine(canvas: HTMLCanvasElement, base = "engine/"): P
 
   exports._start();
   exports.rk_start(canvas.width, canvas.height);
+  bindPointer(canvas, exports);
 
   const listeners: Array<() => void> = [];
   let version = -1;
@@ -178,10 +193,51 @@ export async function loadEngine(canvas: HTMLCanvasElement, base = "engine/"): P
     clearHint: () => exports.rk_clear_hint(),
     playHint: () => exports.rk_play_hint() !== 0,
     solveAll: () => exports.rk_solve_all() !== 0,
+    stopSolve: () => exports.rk_stop_solve(),
     setSpeed: (speed) => exports.rk_set_speed(speed),
     resetView: () => exports.rk_reset_view(),
+    orbit: (yaw, pitch) => exports.rk_orbit(yaw, pitch),
     setInputEnabled: (enabled) => exports.rk_set_input_enabled(enabled ? 1 : 0),
-    resize: (w, h) => exports.rk_resize(w, h),
+    resize: (w, h, ratio) => exports.rk_resize(w, h, ratio),
     onChange: (listener) => void listeners.push(listener),
   };
+}
+
+// Pointer Events cover mouse, touch and pen alike. Positions go to the
+// engine in canvas (device) pixels; the engine decides between turning a
+// layer, orbiting and pinching.
+function bindPointer(canvas: HTMLCanvasElement, exports: Exports): void {
+  const toCanvas = (e: PointerEvent | WheelEvent): [number, number] => {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height];
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button > 2) return;
+    canvas.setPointerCapture(e.pointerId);
+    const [x, y] = toCanvas(e);
+    exports.rk_pointer_down(e.pointerId, x, y, e.pointerType === "mouse" ? e.button : 0);
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const events = e.getCoalescedEvents?.() ?? [];
+    for (const ev of events.length ? events : [e]) {
+      const [x, y] = toCanvas(ev);
+      exports.rk_pointer_move(e.pointerId, x, y);
+    }
+  });
+  canvas.addEventListener("pointerup", (e) => exports.rk_pointer_up(e.pointerId, 0));
+  canvas.addEventListener("pointercancel", (e) => exports.rk_pointer_up(e.pointerId, 1));
+  // clears the hover highlight
+  canvas.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") exports.rk_pointer_move(e.pointerId, -1e6, -1e6);
+  });
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      const lines = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1;
+      exports.rk_wheel(e.deltaY * lines);
+      e.preventDefault();
+    },
+    { passive: false },
+  );
 }

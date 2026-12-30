@@ -5,9 +5,11 @@ import { mountUi, onToastTimeout } from "./ui";
 
 async function main() {
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;
+  // Render at device resolution (capped) so high-DPI screens stay sharp.
+  const ratio = () => Math.min(window.devicePixelRatio || 1, 2);
   const fit = () => {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    canvas.width = Math.round(window.innerWidth * ratio());
+    canvas.height = Math.round(window.innerHeight * ratio());
   };
   fit();
 
@@ -40,11 +42,12 @@ async function main() {
   actor.start();
   (window as unknown as { __rubik: unknown }).__rubik = { engine, actor };
 
-  window.addEventListener("resize", () => {
+  const onResize = () => {
     fit();
-    engine.resize(canvas.width, canvas.height);
-  });
-  engine.resize(canvas.width, canvas.height);
+    engine.resize(canvas.width, canvas.height, ratio());
+  };
+  window.addEventListener("resize", onResize);
+  onResize();
 }
 
 main();

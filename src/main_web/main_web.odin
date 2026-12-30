@@ -27,9 +27,46 @@ rk_frame :: proc "c" () {
 }
 
 @(export)
-rk_resize :: proc "c" (width, height: c.int) {
+rk_resize :: proc "c" (width, height: c.int, px_scale: f32) {
 	context = web_context
-	game.resize(i32(width), i32(height))
+	game.resize(i32(width), i32(height), px_scale)
+}
+
+// Pointer Events in device pixels. button: 0 primary, 1 middle, 2 secondary.
+@(export)
+rk_pointer_down :: proc "c" (id: c.int, x, y: f32, button: c.int) {
+	context = web_context
+	game.pointer_down(i32(id), x, y, i32(button))
+}
+
+@(export)
+rk_pointer_move :: proc "c" (id: c.int, x, y: f32) {
+	context = web_context
+	game.pointer_move(i32(id), x, y)
+}
+
+@(export)
+rk_pointer_up :: proc "c" (id: c.int, cancel: bool) {
+	context = web_context
+	game.pointer_up(i32(id), cancel)
+}
+
+@(export)
+rk_wheel :: proc "c" (dy: f32) {
+	context = web_context
+	game.wheel(dy)
+}
+
+@(export)
+rk_orbit :: proc "c" (dyaw, dpitch: f32) {
+	context = web_context
+	game.orbit_by(dyaw, dpitch)
+}
+
+@(export)
+rk_stop_solve :: proc "c" () {
+	context = web_context
+	game.stop_solve()
 }
 
 @(export)
@@ -113,5 +150,7 @@ rk_reset_view :: proc "c" () {
 
 @(export)
 rk_set_input_enabled :: proc "c" (enabled: bool) {
+	context = web_context
 	game.s.input_enabled = enabled
+	if !enabled {game.cancel_drag()}
 }

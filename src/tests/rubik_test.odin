@@ -1,7 +1,9 @@
 package rubik_tests
 
+import "core:fmt"
 import "core:strings"
 import "core:testing"
+import "core:time"
 import rk "../rubik"
 
 apply_text :: proc(t: ^testing.T, c: ^rk.Cube, text: string) {
@@ -70,12 +72,11 @@ notation_round_trip :: proc(t: ^testing.T) {
 }
 
 // Follow hints until solved; every hint must make progress.
-solve_by_hints :: proc(t: ^testing.T, c: ^rk.Cube, label: string, seed: u64) -> bool {
-	for steps in 0 ..< 400 {
+solve_by_hints :: proc(t: ^testing.T, c: ^rk.Cube, label: string, seed: u64, max_steps := 400) -> bool {
+	for steps in 0 ..< max_steps {
 		if rk.is_solved(c) {return true}
 		h := rk.hint(c)
-		#partial switch h.step.kind {
-		case .Stuck, .Unsupported, .None, .Centers_Guide, .Edges_Guide:
+		if !rk.actionable(h.step.kind) {
 			testing.expectf(t, false, "%s seed=%d: no hint (kind=%v phase=%v) after %d steps", label, seed, h.step.kind, h.step.phase, steps)
 			return false
 		}
@@ -179,8 +180,69 @@ big_cube_phases :: proc(t: ^testing.T) {
 	apply_text(t, &c, "2R")
 	testing.expect_value(t, rk.phase_of(&c), rk.Phase.Centers)
 	h := rk.hint(&c)
-	testing.expect_value(t, h.step.kind, rk.Step_Kind.Centers_Guide)
+	testing.expect(t, h.step.kind == .Center_Move || h.step.kind == .Center_Comm)
 	c = rk.cube_make(5)
 	apply_text(t, &c, "Rw U R' U' Rw'")
 	testing.expect(t, rk.phase_of(&c) <= .Edges)
 }
+
+// Fully scrambled big cubes: centers, edge pairing, then the 3x3 stage, all
+// from hints alone.
+@(test)
+hints_solve_scrambled_big_cubes :: proc(t: ^testing.T) {
+	rng := rk.Rng{9001}
+	for n in 4 ..= rk.MAX_N {
+		runs := n <= 5 ? 12 : 6
+		start := time.now()
+		total_moves := 0
+		for _ in 0 ..< runs {
+			seed := rng.state
+			c := rk.cube_make(n)
+			list: rk.Move_List
+			rk.scramble(n, &rng, rk.scramble_length(n), &list)
+			rk.apply_moves(&c, rk.move_list_slice(&list))
+			steps := 0
+			for steps < 1500 && !rk.is_solved(&c) {
+				h := rk.hint(&c)
+				if !rk.actionable(h.step.kind) {
+					testing.expectf(t, false, "n=%d seed=%d: no hint (kind=%v phase=%v) after %d steps", n, seed, h.step.kind, h.step.phase, steps)
+					return
+				}
+				moves: rk.Move_List
+				rk.step_moves(&h.step, &moves)
+				total_moves += moves.count
+				rk.apply_step(&c, &h.step)
+				steps += 1
+			}
+			if !testing.expectf(t, rk.is_solved(&c), "n=%d seed=%d: not solved after %d steps", n, seed, steps) {return}
+		}
+		elapsed := time.since(start)
+		fmt.printfln("n=%d: %d solves, avg %d moves, %v per solve", n, runs, total_moves / runs, elapsed / time.Duration(runs))
+	}
+}
+
+@(test)
+flip_algs_exist :: proc(t: ^testing.T) {
+	for n in 5 ..= rk.MAX_N {
+		testing.expectf(t, rk.flip_count(n) > 0, "n=%d: no edge flip algorithm", n)
+	}
+}
+
+@(test)
+rotated_moves_match_rotated_stickers :: proc(t: ^testing.T) {
+	for n in ([]int{3, 4, 5}) {
+		for r in 0 ..< rk.ROTATION_COUNT {
+			list: rk.Move_List
+			rk.parse_moves(n, "R U' 2F Bw D2 x", &list)
+			p := rk.seq_perm(n, rk.move_list_slice(&list))
+			rot: rk.Move_List
+			for m in rk.move_list_slice(&list) {rk.move_list_push(&rot, rk.rotate_move(n, m, rk.rotation(r)))}
+			q := rk.seq_perm(n, rk.move_list_slice(&rot))
+			for i in 0 ..< rk.sticker_count(n) {
+				ri := rk.rot_sticker(n, r, i)
+				if !testing.expectf(t, int(q[ri]) == rk.rot_sticker(n, r, int(p[i])), "n=%d r=%d sticker %d", n, r, i) {return}
+			}
+		}
+	}
+}
+

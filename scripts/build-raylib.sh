@@ -17,6 +17,7 @@ if [[ ! -d "$SRC" ]]; then
   git clone --depth 1 --branch "$RAYLIB_VERSION" https://github.com/raysan5/raylib.git "$SRC"
 fi
 
+mkdir -p build/lib
 make -C "$SRC/src" clean >/dev/null || true
 make -C "$SRC/src" PLATFORM=PLATFORM_WEB GRAPHICS=GRAPHICS_API_OPENGL_ES3 -j"$(nproc)" \
   CC=emcc AR=emar RAYLIB_RELEASE_PATH="$PWD/build/lib"

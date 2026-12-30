@@ -154,5 +154,5 @@ jobs:
             --prerelease \
             --notes "Alpha build for Windows (x64) and Linux (x64).
 
-          - Windows: unzip \`win-x64-*-Setup.zip\` and run the installer. The build is unsigned, so SmartScreen may warn — choose \"More info\" → \"Run anyway\".
-          - Linux: extract \`linux-x64-*-Setup.tar.gz\` and run \`./installer\`. Requires GTK 3, WebKitGTK 4.1, Ayatana AppIndicator and librsvg (Ubuntu: \`sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2\`)."
+          - Windows: unzip \`*win-x64-*Setup*.zip\` and run the installer. The build is unsigned, so SmartScreen may warn — choose \"More info\" → \"Run anyway\".
+          - Linux: extract \`*linux-x64-*Setup*.tar.gz\` and run \`./installer\`. Requires GTK 3, WebKitGTK 4.1, Ayatana AppIndicator and librsvg (Ubuntu: \`sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2\`)."

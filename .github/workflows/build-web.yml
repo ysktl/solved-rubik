@@ -1,0 +1,62 @@
+name: Build web
+
+# Reusable: builds the engine, runs the tests and uploads dist/ as the
+# `web-dist` artifact. Called by ci.yml and release-desktop.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Engine + tests + web bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6.1.0
+
+      - uses: cachix/install-nix-action@v31.11.5
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v6.1.3
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Cache raylib and Emscripten builds
+        uses: actions/cache@v4.3.0
+        with:
+          path: |
+            .cache
+            build/lib
+          key: engine-deps-${{ hashFiles('flake.lock', 'scripts/build-raylib.sh') }}
+
+      - uses: oven-sh/setup-bun@v2.2.0
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build engine
+        run: nix develop -c ./scripts/build-wasm.sh
+
+      - name: Test
+        run: nix develop -c bun run test
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Build web bundle
+        run: bun run build
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: web-dist
+          path: dist
+          if-no-files-found: error

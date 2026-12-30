@@ -1,0 +1,158 @@
+name: Release desktop (alpha)
+
+# Push a tag like v0.1.0-alpha.1 (matching desktop/electrobun.config.ts
+# app.version) to build the Windows and Linux apps and publish a prerelease.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HUTCH_VERSION: "0.31.0"
+
+jobs:
+  web:
+    name: Engine + web bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6.1.0
+
+      - name: Check tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(grep -m1 'version:' desktop/electrobun.config.ts | sed -E 's/.*"(.*)".*/\1/')
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "tag $GITHUB_REF_NAME does not match app version $version" >&2
+            exit 1
+          fi
+
+      - uses: cachix/install-nix-action@v31.11.5
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v6.1.3
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+
+      - name: Cache raylib and Emscripten builds
+        uses: actions/cache@v4.3.0
+        with:
+          path: |
+            .cache
+            build/lib
+          key: engine-deps-${{ hashFiles('flake.lock', 'scripts/build-raylib.sh') }}
+
+      - uses: oven-sh/setup-bun@v2.2.0
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build engine and run tests
+        run: |
+          nix develop -c ./scripts/build-wasm.sh
+          nix develop -c bun run test
+          bun run typecheck
+          bun run build
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: web-dist
+          path: dist
+          if-no-files-found: error
+
+  desktop:
+    name: Desktop ${{ matrix.target }}
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: windows-2025
+            target: win-x64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v6.1.0
+
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: web-dist
+          path: desktop/web
+
+      - name: Cache Hutch toolchain
+        uses: actions/cache@v4.3.0
+        with:
+          path: ~/.hutch
+          key: hutch-${{ matrix.target }}-${{ env.HUTCH_VERSION }}-${{ hashFiles('desktop/hutch.config.ts', 'desktop/hutch.lock') }}
+
+      - name: Install Hutch (Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          installer="$RUNNER_TEMP/install-hutch.sh"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            https://hutch.blackboard.sh/hutch/install.sh --output "$installer"
+          sh "$installer" --version "$HUTCH_VERSION" --no-modify-path
+          echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+
+      - name: Install Hutch (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $script = irm https://hutch.blackboard.sh/hutch/install.ps1
+          & ([scriptblock]::Create($script)) -Version $env:HUTCH_VERSION -NoModifyPath
+          "$HOME\.hutch\bin" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build app
+        run: |
+          hutch install --frozen-lockfile
+          hutch electrobun build --env=canary
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: desktop/artifacts/*
+          if-no-files-found: error
+
+  release:
+    name: Publish prerelease
+    needs: desktop
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          pattern: desktop-*
+          path: release
+          merge-multiple: true
+
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la release
+          gh release create "$GITHUB_REF_NAME" release/*Setup* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "solved-rubik $GITHUB_REF_NAME" \
+            --prerelease \
+            --notes "Alpha build for Windows (x64) and Linux (x64).
+
+          - Windows: unzip \`win-x64-*-Setup.zip\` and run the installer. The build is unsigned, so SmartScreen may warn — choose \"More info\" → \"Run anyway\".
+          - Linux: extract \`linux-x64-*-Setup.tar.gz\` and run \`./installer\`. Requires GTK 3, WebKitGTK 4.1, Ayatana AppIndicator and librsvg (Ubuntu: \`sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2\`)."

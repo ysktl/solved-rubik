@@ -102,6 +102,17 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
+// Streaming compile needs the application/wasm MIME type, which custom
+// schemes (e.g. the desktop app's views://) may not send.
+async function instantiate(url: string, imports: WebAssembly.Imports): Promise<WebAssembly.Instance> {
+  const response = await fetch(url);
+  if (response.headers.get("content-type")?.startsWith("application/wasm")) {
+    return (await WebAssembly.instantiateStreaming(response, imports)).instance;
+  }
+  const bytes = await response.arrayBuffer();
+  return (await WebAssembly.instantiate(bytes, imports)).instance;
+}
+
 export async function loadEngine(canvas: HTMLCanvasElement, base = "engine/"): Promise<Engine> {
   await loadScript(base + "odin.js");
   await loadScript(base + "rubik.js");
@@ -118,14 +129,13 @@ export async function loadEngine(canvas: HTMLCanvasElement, base = "engine/"): P
       emImports: Record<string, Record<string, unknown>>,
       done: (instance: WebAssembly.Instance) => void,
     ) => {
-      const imports = { ...odinImports, ...emImports };
-      WebAssembly.instantiateStreaming(fetch(base + "rubik.wasm"), imports as WebAssembly.Imports)
-        .then((out) => {
-          exports = out.instance.exports as unknown as Exports;
-          odinMemory.setExports(exports);
-          odinMemory.setMemory(exports.memory);
-          done(out.instance);
-        });
+      const imports = { ...odinImports, ...emImports } as WebAssembly.Imports;
+      instantiate(base + "rubik.wasm", imports).then((instance) => {
+        exports = instance.exports as unknown as Exports;
+        odinMemory.setExports(exports);
+        odinMemory.setMemory(exports.memory);
+        done(instance);
+      });
       return {};
     },
   });

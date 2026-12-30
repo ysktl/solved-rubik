@@ -8,7 +8,10 @@
     "dev": "bun run scripts/dev.ts",
     "build": "bun run scripts/build-web.ts",
     "test": "odin test src/tests -o:speed && bun test web",
-    "typecheck": "tsc --noEmit -p web"
+    "typecheck": "tsc --noEmit -p web",
+    "desktop:prepare": "bun run build && rm -rf desktop/web && cp -r dist desktop/web",
+    "desktop:dev": "bun run desktop:prepare && cd desktop && hutch electrobun dev",
+    "desktop:build": "bun run desktop:prepare && cd desktop && hutch electrobun build --env=canary"
   },
   "dependencies": {
     "heroicons": "^2.2.0",

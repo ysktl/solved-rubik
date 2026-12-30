@@ -1,0 +1,7 @@
+{
+	"name": "solved-rubik-desktop",
+	"private": true,
+	"devDependencies": {
+		"@types/bun": "latest"
+	}
+}

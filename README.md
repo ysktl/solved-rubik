@@ -40,3 +40,16 @@ Every hint is computed from the current state alone, so it stays correct even if
 - **3x3 (beginner layer-by-layer)**: orient → white cross (piece-by-piece IDA*) → first-layer corners → second-layer edges → yellow cross → yellow face (Sune) → last-layer corners (A-perm) → last-layer edges (U-perm)
 - **NxN (reduction)**: centers → edge pairing → the beginner method above on the virtual 3x3, which is outer layers only. On even cubes, OLL and PLL parity are detected and fixed automatically.
   - For the centers and edge-pairing phases, the MVP only highlights unfinished pieces and explains the goal. Automatic step-by-step hints are a next step.
+
+## Desktop app (Electrobun)
+
+`desktop/` is an Electrobun shell that wraps the web build (`dist/`) in a webview. It uses WebView2 on Windows and WebKitGTK on Linux.
+
+```sh
+curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh   # Hutch (Electrobun CLI)
+bun run desktop:dev      # launch the app
+bun run desktop:build    # installers for the current OS in desktop/artifacts/ (canary channel)
+```
+
+To release, set `app.version` in `desktop/electrobun.config.ts` and push a matching tag (e.g. `v0.1.0-alpha.1`).
+`.github/workflows/release-desktop.yml` builds Windows x64 and Linux x64 and publishes a GitHub prerelease.
